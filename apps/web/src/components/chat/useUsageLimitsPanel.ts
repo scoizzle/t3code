@@ -6,11 +6,7 @@ import type {
   ServerProvider,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import {
-  collectProviderUsageLimits,
-  hasProviderUsageLimits,
-  resolveUsageLimitsProvider,
-} from "@t3tools/shared/usageLimits";
+import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { useState } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { toastManager } from "../ui/toast";
@@ -23,11 +19,20 @@ export function useUsageLimitsPanel(input: {
   readonly panelKey: string | null;
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
+  readonly providerDriver: ServerProvider["driver"] | null;
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
 }) {
-  const { environmentId, threadKey, panelKey, providerInstanceId, model, providers, sources } =
-    input;
+  const {
+    environmentId,
+    threadKey,
+    panelKey,
+    providerInstanceId,
+    model,
+    providerDriver,
+    providers,
+    sources,
+  } = input;
   const messages = useMessages();
   const [panel, setPanel] = useState<{
     readonly key: string;
@@ -37,7 +42,6 @@ export function useUsageLimitsPanel(input: {
   if (panel !== null && panelKey !== null && panel.key !== panelKey) {
     setPanel(null);
   }
-  const limitsProvider = resolveUsageLimitsProvider(providerInstanceId, model, providers);
   const report =
     panel !== null && panelKey !== null && panel.key === panelKey && providerInstanceId !== null
       ? collectProviderUsageLimits(providerInstanceId, providers, sources, panel.now, model)
@@ -55,7 +59,7 @@ export function useUsageLimitsPanel(input: {
       : null;
   // Intercept /usage-limits only when Limits has selected-provider data.
   const offered =
-    limitsProvider !== null && hasProviderUsageLimits(limitsProvider.driver, providers, sources);
+    providerDriver !== null && hasProviderUsageLimits(providerDriver, providers, sources);
 
   const open = useStableCallback(() => {
     const now = Date.now();
