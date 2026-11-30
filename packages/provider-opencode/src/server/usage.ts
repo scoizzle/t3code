@@ -70,11 +70,20 @@ function parseOpenCodeMessage(
   const cost = message.cost;
   const prefix = LITELLM_PREFIXES.get(providerId);
   const free = OPENCODE_GATEWAYS.has(providerId) && model.endsWith("-free");
+  // One bare model ID can reach several upstream backends, so the row names its provider.
+  const keyedModel = providerId !== "" && !model.includes("/") ? `${providerId}/${model}` : model;
+  // Rates are keyed by the bare ID (or LiteLLM's own prefix), never by the row's provider.
+  const rateModel =
+    prefix !== undefined && !model.includes("/")
+      ? `${prefix}/${model}`
+      : keyedModel === model
+        ? undefined
+        : model;
   return {
     provider: "opencode",
     timestampMs,
-    model,
-    ...(prefix !== undefined && !model.includes("/") ? { rateModel: `${prefix}/${model}` } : {}),
+    model: keyedModel,
+    ...(rateModel === undefined ? {} : { rateModel }),
     sessionId: fallback.sessionId || text(message.sessionID),
     totals,
     // OpenCode records zero for unknown rates and paid subscriptions alike, so only its own

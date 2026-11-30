@@ -6,9 +6,10 @@ import {
   type CachedFile,
   type ScanCache,
 } from "./usageScanCache.ts";
-import type { UsageRecord } from "@t3tools/provider-core/server/usage";
+import type { UsageProviderKind } from "@t3tools/contracts";
+import type { TranscriptUsageFormat, UsageRecord } from "@t3tools/provider-core/server/usage";
 
-import { TEST_FORMAT_MAP } from "./usageTestFormats.ts";
+import { TEST_FORMAT_MAP, TEST_FORMATS } from "./usageTestFormats.ts";
 import { initialCodexScanState, parseCodexLine } from "../provider/Drivers/codexUsage.ts";
 
 const parse = (parts: Iterable<string>) => JSON.parse([...parts].join(""));
@@ -349,6 +350,42 @@ describe("scan cache round trip", () => {
     const restored = decodeScanCache(JSON.parse(JSON.stringify(v12)), TEST_FORMAT_MAP);
     expect(restored.get("/claude.jsonl")).toEqual({
       ...original.get("/claude.jsonl"),
+      size: -1,
+      position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+    });
+  });
+
+  it("re-parses OpenCode entries cached before rows carried their upstream provider", () => {
+    const { state: _state, ...openCodeFormat } = TEST_FORMATS.claude;
+    const formats = new Map<UsageProviderKind, TranscriptUsageFormat<unknown>>([
+      ...TEST_FORMAT_MAP,
+      ["opencode", openCodeFormat],
+    ]);
+    const original: ScanCache = new Map([
+      [
+        "/opencode.db",
+        {
+          size: 256,
+          mtimeMs: 100,
+          provider: "opencode",
+          records: [
+            record({
+              provider: "opencode",
+              model: "claude-sonnet-4-5",
+              dedupeKey: "opencode:msg_1",
+            }),
+          ],
+          tailRecords: [],
+          malformedRecords: [],
+          position: position(),
+        },
+      ],
+    ]);
+    const encoded = parse(makeScanCacheWriter()(original, {}));
+    expect(decodeScanCache(encoded, formats)).toEqual(original);
+
+    expect(decodeScanCache({ ...encoded, version: 18 }, formats).get("/opencode.db")).toEqual({
+      ...original.get("/opencode.db"),
       size: -1,
       position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
     });
