@@ -2451,7 +2451,7 @@ describe("UsageService", () => {
       const model = mergeUsage(
         [{ environmentId: EnvironmentId.make("local"), label: "local", summary }],
         summary.contractVersion,
-      ).models.find((entry) => entry.model === "acme-coder-1");
+      ).models.find((entry) => entry.model === "acme/acme-coder-1");
 
       assert.strictEqual(model?.costUsd, 1);
       assert.strictEqual(model?.totalTokens, 10_000);
@@ -3783,7 +3783,7 @@ describe("UsageService", () => {
             60 + 20 * (version === 4 ? 1 : 2),
           );
           yield* upgraded.awaitPersisted;
-          assert.strictEqual(SCAN_CACHE_FILE_NAME, "usage-scan-cache-v18.json");
+          assert.strictEqual(SCAN_CACHE_FILE_NAME, "usage-scan-cache-v19.json");
           assert.deepStrictEqual(
             (yield* Effect.promise(() => NodeFSP.readdir(stateDir)))
               .filter((name) => name.startsWith("usage-scan-cache"))

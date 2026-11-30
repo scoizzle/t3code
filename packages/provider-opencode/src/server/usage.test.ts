@@ -504,8 +504,8 @@ describe("readOpenCodeUsage", () => {
       assert.deepStrictEqual(
         records.map((record) => [record.dedupeKey, record.model, record.reportedCostUsd]),
         [
-          ["opencode:assistant-1", "big-pickle", 0.02],
-          ["opencode:compaction-1", "big-pickle", 0.5],
+          ["opencode:assistant-1", "opencode/big-pickle", 0.02],
+          ["opencode:compaction-1", "opencode/big-pickle", 0.5],
         ],
       );
       assert.deepStrictEqual(records[1]?.totals, {
@@ -652,12 +652,58 @@ describe("readOpenCodeUsage", () => {
           .sort((a, b) => a.model.localeCompare(b.model)),
         [
           {
-            model: "deepseek-v4.1-flash",
+            model: "opencode-go/deepseek-v4.1-flash",
             rateModel: "opencode_go/deepseek-v4.1-flash",
             reportedCostUsd: null,
           },
-          { model: "deepseek-v4.1-flash-free", rateModel: undefined, reportedCostUsd: 0 },
-          { model: "glm-5.3", rateModel: "opencode_go/glm-5.3", reportedCostUsd: null },
+          {
+            model: "opencode-go/glm-5.3",
+            rateModel: "opencode_go/glm-5.3",
+            reportedCostUsd: null,
+          },
+          {
+            model: "opencode/deepseek-v4.1-flash-free",
+            rateModel: "deepseek-v4.1-flash-free",
+            reportedCostUsd: 0,
+          },
+        ],
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("splits the same bare model ID by its upstream provider", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "usage-reader-test-" });
+      const base = {
+        sessionID: "session-1",
+        role: "assistant",
+        time: { created: 1780000000000 },
+        tokens: { input: 100, output: 20 },
+      };
+      const db = yield* openDatabase(path.join(dir, "opencode.db"));
+      yield* db.unsafe("CREATE TABLE message (id TEXT, session_id TEXT, data TEXT)");
+      const insert = (id: string, providerID: string) =>
+        db.unsafe("INSERT INTO message VALUES (?, 'session-1', ?)", [
+          id,
+          JSON.stringify({ ...base, modelID: "claude-sonnet-4-5", providerID }),
+        ]);
+      yield* insert("msg-subscription", "anthropic");
+      yield* insert("msg-gateway", "opencode");
+      // Claude Code writes its own transcript for these turns, so Claude Code counts them.
+      yield* insert("msg-claude-agent", "claude-agent");
+
+      const result = yield* readOpenCodeUsage(dir, 0);
+      assert.isFalse(result.error);
+      assert.deepStrictEqual(
+        result.files
+          .flatMap((file) => file.records)
+          .map(({ model, rateModel }) => ({ model, rateModel }))
+          .sort((a, b) => a.model.localeCompare(b.model)),
+        [
+          { model: "anthropic/claude-sonnet-4-5", rateModel: "claude-sonnet-4-5" },
+          { model: "opencode/claude-sonnet-4-5", rateModel: "claude-sonnet-4-5" },
         ],
       );
     }).pipe(Effect.provide(NodeServices.layer)),

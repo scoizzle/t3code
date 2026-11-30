@@ -13,6 +13,7 @@ import {
   hubRoutes,
   instanceHubs,
   type LimitPoolWindow,
+  resolveUsageLimitsProvider,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
@@ -30,7 +31,7 @@ export function resolveThreadDetailsLimits(
   sources: UsageLimitSourceSnapshots,
   now: number,
 ): ThreadDetailsLimits | null {
-  const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
+  const provider = resolveUsageLimitsProvider(providerInstanceId, model, providers);
   if (!provider) return null;
   const report = collectProviderUsageLimits(provider.instanceId, providers, sources, now, model);
   // Only this instance's data: the report keeps one instance per login, and any other entry may be

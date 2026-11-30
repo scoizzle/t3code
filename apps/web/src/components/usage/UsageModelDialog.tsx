@@ -23,7 +23,7 @@ import {
   speedCostSegments,
   tokenTypeSegments,
 } from "./usageBreakdown";
-import { PROVIDER_PRESENTATION } from "./usageProviders";
+import { PROVIDER_PRESENTATION, usageIconProvider } from "./usageProviders";
 
 export interface UsageChartWindow {
   readonly days: readonly string[];
@@ -57,6 +57,7 @@ export function UsageModelDialog({
   );
   const providers = [model.provider];
   const presentation = PROVIDER_PRESENTATION[model.provider];
+  const iconPresentation = PROVIDER_PRESENTATION[usageIconProvider(model.provider, model.model)];
   const costUnknown = isModelCostUnknown(model);
   const hitRate = cacheHitRate(model);
   const perMillion = costPerMillionTokens(model);
@@ -80,8 +81,8 @@ export function UsageModelDialog({
         <DialogHeader>
           <div className="flex items-center gap-2">
             <ProviderInstanceIcon
-              driverKind={presentation.driverKind}
-              displayName={presentation.label}
+              driverKind={iconPresentation.driverKind}
+              displayName={iconPresentation.label}
               iconClassName="size-5"
             />
             <DialogTitle>{model.model}</DialogTitle>
