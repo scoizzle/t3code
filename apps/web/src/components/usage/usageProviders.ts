@@ -1,4 +1,5 @@
 import type { UsageProviderKind } from "@t3tools/contracts";
+import { openCodeUpstreamProvider } from "@t3tools/shared/usageLimits";
 
 import { ProviderDriverKind } from "@t3tools/contracts";
 
@@ -52,16 +53,8 @@ export const PROVIDER_PRESENTATION = {
 export const PROVIDER_ORDER = Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[];
 
 // OpenCode rows name the backend a model ran on, and that backend's mark is the one to show.
-const OPENCODE_UPSTREAM_MARKS = new Map<string, UsageProviderKind>([
-  ["anthropic", "claude"],
-  ["claude-agent", "claude"],
-  ["xai", "grok"],
-  ["openai", "codex"],
-]);
-
 export function usageIconProvider(provider: UsageProviderKind, model: string): UsageProviderKind {
-  if (provider !== "opencode") return provider;
-  return OPENCODE_UPSTREAM_MARKS.get(model.split("/")[0] ?? "") ?? provider;
+  return provider === "opencode" ? (openCodeUpstreamProvider(model) ?? provider) : provider;
 }
 
 export function providersWithUsage(

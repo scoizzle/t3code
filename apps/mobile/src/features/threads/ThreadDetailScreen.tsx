@@ -135,10 +135,7 @@ import {
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import {
-  collectProviderUsageLimits,
-  resolveUsageLimitsProvider,
-} from "@t3tools/shared/usageLimits";
+import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
 import {
@@ -1051,15 +1048,10 @@ function ThreadDetailBody(
   if (usageLimitsPanel !== null && usageLimitsPanel.key !== usageLimitsKey) {
     setUsageLimitsPanel(null);
   }
-  const usageLimitsProvider = resolveUsageLimitsProvider(
-    props.selectedThread.modelSelection.instanceId,
-    props.selectedThread.modelSelection.model,
-    props.serverConfig?.providers ?? [],
-  );
   const usageLimitsReport =
-    usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey && usageLimitsProvider
+    usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey
       ? collectProviderUsageLimits(
-          usageLimitsProvider.instanceId,
+          props.selectedThread.modelSelection.instanceId,
           props.serverConfig?.providers ?? [],
           props.serverConfig?.usageLimitSources ?? [],
           usageLimitsPanel.now,

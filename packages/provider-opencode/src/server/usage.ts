@@ -5,6 +5,7 @@ import {
   type UsageRecord,
 } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { OPENCODE_CLAUDE_CODE_PROVIDER } from "@t3tools/shared/usageLimits";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -57,7 +58,7 @@ function parseOpenCodeMessage(
   const providerId = text(modelReference.providerID) || text(message.providerID);
   // This provider runs the real Claude Code, which writes its own transcript for the same turn,
   // and the Claude usage reader already counts that transcript.
-  if (providerId === "claude-agent") return null;
+  if (providerId === OPENCODE_CLAUDE_CODE_PROVIDER) return null;
   const timestampMs = object(message.time).created ?? fallback.timestampMs;
   if (!model || typeof timestampMs !== "number" || !Number.isFinite(timestampMs)) return null;
   const reasoningTokens = tokens(usage.reasoning);
@@ -74,14 +75,16 @@ function parseOpenCodeMessage(
   const prefix = LITELLM_PREFIXES.get(providerId);
   const free = OPENCODE_GATEWAYS.has(providerId) && model.endsWith("-free");
   // One bare model ID can reach several upstream backends, so the row names its provider.
-  const keyedModel = providerId !== "" && !model.includes("/") ? `${providerId}/${model}` : model;
+  const bare = !model.includes("/");
+  const keyedModel = providerId !== "" && bare ? `${providerId}/${model}` : model;
   // Rates are keyed by the bare ID (or LiteLLM's own prefix), never by the row's provider.
-  const rateModel =
-    prefix !== undefined && !model.includes("/")
+  const rateModel = !bare
+    ? undefined
+    : prefix !== undefined
       ? `${prefix}/${model}`
-      : keyedModel === model
-        ? undefined
-        : model;
+      : providerId !== ""
+        ? model
+        : undefined;
   return {
     provider: "opencode",
     timestampMs,

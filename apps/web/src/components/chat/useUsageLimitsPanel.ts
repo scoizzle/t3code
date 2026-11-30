@@ -38,11 +38,9 @@ export function useUsageLimitsPanel(input: {
     setPanel(null);
   }
   const limitsProvider = resolveUsageLimitsProvider(providerInstanceId, model, providers);
-  const limitsInstanceId = limitsProvider?.instanceId ?? null;
-  const limitsDriver = limitsProvider?.driver ?? null;
   const report =
-    panel !== null && panelKey !== null && panel.key === panelKey && limitsInstanceId !== null
-      ? collectProviderUsageLimits(limitsInstanceId, providers, sources, panel.now, model)
+    panel !== null && panelKey !== null && panel.key === panelKey && providerInstanceId !== null
+      ? collectProviderUsageLimits(providerInstanceId, providers, sources, panel.now, model)
       : null;
   const banner =
     report !== null && panel !== null
@@ -56,13 +54,14 @@ export function useUsageLimitsPanel(input: {
         )
       : null;
   // Intercept /usage-limits only when Limits has selected-provider data.
-  const offered = limitsDriver !== null && hasProviderUsageLimits(limitsDriver, providers, sources);
+  const offered =
+    limitsProvider !== null && hasProviderUsageLimits(limitsProvider.driver, providers, sources);
 
   const open = useStableCallback(() => {
     const now = Date.now();
     const nextReport =
-      limitsInstanceId !== null && panelKey !== null
-        ? collectProviderUsageLimits(limitsInstanceId, providers, sources, now, model)
+      providerInstanceId !== null && panelKey !== null
+        ? collectProviderUsageLimits(providerInstanceId, providers, sources, now, model)
         : null;
     if (nextReport && panelKey !== null) {
       setPanel({ key: panelKey, threadKey, now });

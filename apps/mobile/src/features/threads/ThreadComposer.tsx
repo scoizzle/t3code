@@ -381,12 +381,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     currentModelSelection.model,
     props.serverConfig?.providers ?? [],
   );
-  const usageLimitsDriver = usageLimitsProvider?.driver ?? null;
   const usageLimitsOffered =
     queuedEdit === null &&
-    usageLimitsDriver !== null &&
+    usageLimitsProvider !== null &&
     hasProviderUsageLimits(
-      usageLimitsDriver,
+      usageLimitsProvider.driver,
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
     );
@@ -413,15 +412,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const sendLabel = sendPresentation.label;
   const openUsageLimits = () => {
-    const report = usageLimitsProvider
-      ? collectProviderUsageLimits(
-          usageLimitsProvider.instanceId,
-          props.serverConfig?.providers ?? [],
-          props.serverConfig?.usageLimitSources ?? [],
-          Date.now(),
-          currentModelSelection.model,
-        )
-      : null;
+    const report = collectProviderUsageLimits(
+      currentModelSelection.instanceId,
+      props.serverConfig?.providers ?? [],
+      props.serverConfig?.usageLimitSources ?? [],
+      Date.now(),
+      currentModelSelection.model,
+    );
     onShowUsageLimits(report);
     if (!report) {
       Dialog.alert(

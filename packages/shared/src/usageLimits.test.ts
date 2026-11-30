@@ -27,6 +27,8 @@ import {
   usesChatGptSharing,
   resolveNewThreadModelSelection,
   resolveUsageLimitsProvider,
+  openCodeUpstreamProvider,
+  isOpenCodeClaudeCodeModel,
 } from "./usageLimits.ts";
 import { collectLimitNotices } from "./usageLimitsCopy.ts";
 
@@ -264,6 +266,51 @@ describe("usage limits provider", () => {
       },
     });
     expect(exhaustedUsageWindow(exhausted, now, model)).toBeUndefined();
+  });
+
+  it("reports the Claude account for a Claude Code model run through OpenCode", () => {
+    const claudeWithLimits = provider({
+      ...claude,
+      usageLimits: { checkedAt: window.resetsAt, windows: [window] },
+    });
+    const report = collectProviderUsageLimits(
+      opencode.instanceId,
+      [opencode, claudeWithLimits],
+      [],
+      now,
+      model,
+    );
+    expect(report?.accounts.map((account) => account.instanceId)).toEqual([
+      claudeWithLimits.instanceId,
+    ]);
+  });
+});
+
+describe("OpenCode upstream providers", () => {
+  it.each([
+    ["anthropic/claude-sonnet-4-5", "claude"],
+    ["claude-agent/sonnet", "claude"],
+    ["xai/grok-5", "grok"],
+    ["openai/gpt-5.5", "codex"],
+  ] as const)("maps %s to %s", (selection, upstream) => {
+    expect(openCodeUpstreamProvider(selection)).toBe(upstream);
+  });
+
+  it.each(["opencode/big-pickle", "unknown/model", "bare-model"])(
+    "maps %s to no upstream provider",
+    (selection) => {
+      expect(openCodeUpstreamProvider(selection)).toBeNull();
+    },
+  );
+
+  it.each([
+    ["claude-agent/sonnet", true],
+    ["claude-agent", false],
+    ["anthropic/claude-sonnet-4-5", false],
+    ["opencode/claude-agent", false],
+    [null, false],
+  ] as const)("identifies a Claude Code model: %s", (selection, expected) => {
+    expect(isOpenCodeClaudeCodeModel(selection)).toBe(expected);
   });
 });
 
