@@ -292,6 +292,38 @@ describe("readOpenCodeUsage", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("counts only the turns Claude Code does not record itself", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "usage-reader-test-" });
+      const db = yield* openDatabase(path.join(dir, "opencode.db"));
+      yield* db.unsafe("CREATE TABLE message (id TEXT, session_id TEXT, data TEXT)");
+      const message = {
+        role: "assistant",
+        modelID: "claude-sonnet-4-5",
+        time: { created: 1780000000000 },
+        tokens: { input: 100, output: 20 },
+      };
+      const insert = (id: string, providerID: string) =>
+        db.unsafe("INSERT INTO message VALUES (?, ?, ?)", [
+          id,
+          "session-1",
+          JSON.stringify({ ...message, id, providerID }),
+        ]);
+      // Claude Code writes its own transcript for these turns, so Claude Code counts them.
+      yield* insert("msg-claude-agent", "claude-agent");
+      yield* insert("msg-anthropic", "anthropic");
+
+      const result = yield* readOpenCodeUsage(dir, 0);
+      assert.isFalse(result.error);
+      assert.deepStrictEqual(
+        result.files.flatMap((file) => file.records).map((record) => record.dedupeKey),
+        ["opencode:msg-anthropic"],
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("counts migrated OpenCode messages once and sees subsequent WAL writes", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
