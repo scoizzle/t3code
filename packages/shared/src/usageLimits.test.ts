@@ -260,7 +260,7 @@ describe("usage limits provider", () => {
       driver: opencode.driver,
       usageLimits: {
         checkedAt: window.resetsAt,
-        windows: [{ ...window, id: "go_weekly", usedPercent: 100 }],
+        windows: [{ ...window, id: "console_budget", usedPercent: 100 }],
       },
     });
     expect(exhaustedUsageWindow(exhausted, now, model)).toBeUndefined();
