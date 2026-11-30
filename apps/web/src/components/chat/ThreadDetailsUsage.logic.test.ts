@@ -136,6 +136,40 @@ describe("resolveThreadDetailsLimits", () => {
     });
   });
 
+  it("shows Claude limits for a Claude Code model run through OpenCode", () => {
+    const opencode = {
+      ...claudeInstance({
+        checkedAt,
+        windows: [
+          {
+            id: "go_weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 100,
+            resetsAt: "2026-11-02T12:00:00.000Z",
+          },
+        ],
+      }),
+      instanceId: ProviderInstanceId.make("opencode"),
+      driver: ProviderDriverKind.make("opencode"),
+      auth: { status: "authenticated" as const },
+    };
+    const claudeLimits = limitsAt(20);
+    const claudeInstanceWithLimits = {
+      ...claudeInstance(claudeLimits),
+      auth: { status: "authenticated" as const },
+    };
+    expect(
+      resolveThreadDetailsLimits(
+        opencode.instanceId,
+        "claude-agent/sonnet",
+        [opencode, claudeInstanceWithLimits],
+        [],
+        now,
+      ),
+    ).toEqual({ kind: "instance", limits: claudeLimits });
+  });
+
   it("pools only the accounts the hub routes the model to, even of another driver", () => {
     const sources = [
       hub("Hub", [

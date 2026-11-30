@@ -26,6 +26,7 @@ import {
   collectProviderUsageLimits,
   hasProviderUsageLimits,
   isUsageLimitsCommand,
+  resolveUsageLimitsProvider,
 } from "@t3tools/shared/usageLimits";
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages } from "gt-react-native";
@@ -375,11 +376,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     reportFailure: false,
   });
   // Updating a queued message saves `/usage-limits` as its text.
+  const usageLimitsProvider = resolveUsageLimitsProvider(
+    currentModelSelection.instanceId,
+    currentModelSelection.model,
+    props.serverConfig?.providers ?? [],
+  );
+  const usageLimitsDriver = usageLimitsProvider?.driver ?? null;
   const usageLimitsOffered =
     queuedEdit === null &&
-    selectedProviderStatus !== null &&
+    usageLimitsDriver !== null &&
     hasProviderUsageLimits(
-      selectedProviderStatus.driver,
+      usageLimitsDriver,
       props.serverConfig?.providers ?? [],
       props.serverConfig?.usageLimitSources ?? [],
     );
@@ -406,13 +413,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const sendLabel = sendPresentation.label;
   const openUsageLimits = () => {
-    const report = collectProviderUsageLimits(
-      currentModelSelection.instanceId,
-      props.serverConfig?.providers ?? [],
-      props.serverConfig?.usageLimitSources ?? [],
-      Date.now(),
-      currentModelSelection.model,
-    );
+    const report = usageLimitsProvider
+      ? collectProviderUsageLimits(
+          usageLimitsProvider.instanceId,
+          props.serverConfig?.providers ?? [],
+          props.serverConfig?.usageLimitSources ?? [],
+          Date.now(),
+          currentModelSelection.model,
+        )
+      : null;
     onShowUsageLimits(report);
     if (!report) {
       Dialog.alert(

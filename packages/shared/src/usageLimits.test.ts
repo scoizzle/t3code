@@ -26,6 +26,7 @@ import {
   paceRemainingPercent,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
+  resolveUsageLimitsProvider,
 } from "./usageLimits.ts";
 import { collectLimitNotices } from "./usageLimitsCopy.ts";
 
@@ -207,6 +208,63 @@ describe("new thread model fallback", () => {
       ).toEqual(usesFallback ? fallback : defaultSelection);
     },
   );
+});
+
+describe("usage limits provider", () => {
+  const opencode = provider({
+    instanceId: ProviderInstanceId.make("opencode"),
+    driver: ProviderDriverKind.make("opencode"),
+  });
+  const claude = provider({
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    driver: ProviderDriverKind.make("claudeAgent"),
+  });
+  const model = "claude-agent/sonnet";
+
+  it("maps a Claude Code model run through OpenCode to the Claude instance", () => {
+    expect(resolveUsageLimitsProvider(opencode.instanceId, model, [opencode, claude])).toBe(claude);
+  });
+
+  it("prefers an enabled Claude instance that reports limits", () => {
+    const withoutLimits = provider({
+      instanceId: ProviderInstanceId.make("claude-work"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+    });
+    const withLimits = provider({
+      instanceId: ProviderInstanceId.make("claude-personal"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      usageLimits: { checkedAt: window.resetsAt, windows: [] },
+    });
+    expect(
+      resolveUsageLimitsProvider(opencode.instanceId, model, [opencode, withoutLimits, withLimits]),
+    ).toBe(withLimits);
+  });
+
+  it("returns null for a Claude Code model when no Claude instance exists", () => {
+    expect(resolveUsageLimitsProvider(opencode.instanceId, model, [opencode])).toBeNull();
+  });
+
+  it.each(["opencode-go/x", "anthropic/x"])("keeps %s on the OpenCode instance", (selection) => {
+    expect(resolveUsageLimitsProvider(opencode.instanceId, selection, [opencode, claude])).toBe(
+      opencode,
+    );
+  });
+
+  it("leaves another driver's selection unchanged", () => {
+    expect(resolveUsageLimitsProvider(claude.instanceId, model, [opencode, claude])).toBe(claude);
+  });
+
+  it("does not treat a Claude Code model as exhausted by OpenCode windows", () => {
+    const exhausted = provider({
+      instanceId: opencode.instanceId,
+      driver: opencode.driver,
+      usageLimits: {
+        checkedAt: window.resetsAt,
+        windows: [{ ...window, id: "go_weekly", usedPercent: 100 }],
+      },
+    });
+    expect(exhaustedUsageWindow(exhausted, now, model)).toBeUndefined();
+  });
 });
 
 describe("pace", () => {

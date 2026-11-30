@@ -56,12 +56,29 @@ export function exhaustedUsageWindow(
       return exhausted.find((window) => window.id !== "individual" || !hasPlanWindows);
     }
     case "opencode":
+      // Claude Code models spend the user's Claude subscription, not OpenCode's own windows.
+      if (model.startsWith("claude-agent/")) return undefined;
       return exhausted.find(
         (window) => !window.id.startsWith("go_") || model.startsWith("opencode-go/"),
       );
     default:
       return exhausted[0];
   }
+}
+
+/** The instance whose limits a selection spends: Claude Code models run through OpenCode. */
+export function resolveUsageLimitsProvider(
+  providerInstanceId: ProviderInstanceId | null,
+  model: string | null,
+  providers: readonly ServerProvider[],
+): ServerProvider | null {
+  const selected = providers.find((provider) => provider.instanceId === providerInstanceId);
+  if (!selected) return null;
+  if (selected.driver !== "opencode" || model?.split("/")[0] !== "claude-agent") return selected;
+  const claude = providers.filter(
+    (provider) => provider.driver === "claudeAgent" && provider.enabled,
+  );
+  return claude.find((provider) => provider.usageLimits !== undefined) ?? claude[0] ?? null;
 }
 
 export function resolveNewThreadModelSelection(input: {
