@@ -24,6 +24,21 @@ import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
 
+const OPENCODE_CLAUDE_CODE_PROVIDER = "claude-agent";
+
+function openCodeProviderPrefix(model: string): string {
+  const slash = model.indexOf("/");
+  return slash === -1 ? "" : model.slice(0, slash);
+}
+
+export function isOpenCodeClaudeCodeModel(model: string | null | undefined): boolean {
+  return (
+    model !== null &&
+    model !== undefined &&
+    openCodeProviderPrefix(model) === OPENCODE_CLAUDE_CODE_PROVIDER
+  );
+}
+
 export function exhaustedUsageWindow(
   provider: ServerProvider | undefined,
   now: number,
@@ -56,12 +71,65 @@ export function exhaustedUsageWindow(
       return exhausted.find((window) => window.id !== "individual" || !hasPlanWindows);
     }
     case "opencode":
+      if (isOpenCodeClaudeCodeModel(model)) return undefined;
       return exhausted.find(
         (window) => !window.id.startsWith("go_") || model.startsWith("opencode-go/"),
       );
     default:
       return exhausted[0];
   }
+}
+
+/** Whether two Claude logins name the same account rather than two different ones. */
+function sameClaudeAccount(left: ServerProvider, right: ServerProvider): boolean {
+  const leftEmail = left.auth.email?.trim().toLowerCase();
+  const rightEmail = right.auth.email?.trim().toLowerCase();
+  return (
+    leftEmail !== undefined &&
+    rightEmail !== undefined &&
+    leftEmail === rightEmail &&
+    left.auth.workspaceId === right.auth.workspaceId
+  );
+}
+
+/** The instance whose limits a selection spends. */
+export function resolveUsageLimitsProvider(
+  providerInstanceId: ProviderInstanceId | null,
+  model: string | null,
+  providers: readonly ServerProvider[],
+): ServerProvider | null {
+  const selected = providers.find((provider) => provider.instanceId === providerInstanceId);
+  if (!selected) return null;
+  if (selected.driver !== "opencode" || !isOpenCodeClaudeCodeModel(model)) return selected;
+  const claude = providersWithLimits(providers).filter(
+    (provider) => provider.driver === "claudeAgent",
+  );
+  // OpenCode's Claude Code run cannot tell us which login it uses, so distinct accounts show no limits.
+  if (claude.length > 1 && !claude.every((provider) => sameClaudeAccount(claude[0]!, provider))) {
+    return null;
+  }
+  return (
+    claude[0] ??
+    providers.find((provider) => provider.driver === "claudeAgent" && provider.enabled) ??
+    null
+  );
+}
+
+/**
+ * The window a selection would spend: an OpenCode `claude-agent/...` model spends the Claude
+ * instance's limits, not OpenCode's, so both resolve before the check.
+ */
+export function exhaustedSelectionWindow(
+  provider: ServerProvider | undefined,
+  model: string,
+  providers: readonly ServerProvider[],
+  now: number,
+) {
+  return exhaustedUsageWindow(
+    resolveUsageLimitsProvider(provider?.instanceId ?? null, model, providers) ?? provider,
+    now,
+    model,
+  );
 }
 
 export function resolveNewThreadModelSelection(input: {
@@ -77,7 +145,7 @@ export function resolveNewThreadModelSelection(input: {
   const unchanged = { selection, fallback: null };
   if (input.explicitSelection || !selection || !input.fallbackSelection) return unchanged;
   const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
-  const window = exhaustedUsageWindow(provider, input.now, selection.model);
+  const window = exhaustedSelectionWindow(provider, selection.model, input.providers, input.now);
   const fallback = input.providers.find(
     (entry) => entry.instanceId === input.fallbackSelection?.instanceId,
   );
@@ -88,7 +156,7 @@ export function resolveNewThreadModelSelection(input: {
     !fallback.installed ||
     fallback.auth.status === "unauthenticated" ||
     !isProviderAvailable(fallback) ||
-    exhaustedUsageWindow(fallback, input.now, input.fallbackSelection.model) ||
+    exhaustedSelectionWindow(fallback, input.fallbackSelection.model, input.providers, input.now) ||
     (input.settings &&
       !resolveProjectProviderInstanceEnabled(
         input.settings,
@@ -97,9 +165,12 @@ export function resolveNewThreadModelSelection(input: {
       ))
   )
     return unchanged;
+  // Name the instance that actually spends the window: a Claude Code model through OpenCode uses Claude.
+  const resolvedProvider =
+    resolveUsageLimitsProvider(provider.instanceId, selection.model, input.providers) ?? provider;
   return {
     selection: input.fallbackSelection,
-    fallback: { provider, resetsAt: window.resetsAt ?? null },
+    fallback: { provider: resolvedProvider, resetsAt: window.resetsAt ?? null },
   };
 }
 
@@ -947,7 +1018,7 @@ export function collectProviderUsageLimits(
   now: number,
   model: string | null = null,
 ): UsageLimitsReport | null {
-  const selected = providers.find((provider) => provider.instanceId === instanceId);
+  const selected = resolveUsageLimitsProvider(instanceId, model, providers);
   if (!selected) return null;
   // Only an instance sent to a hub is known to reach the accounts that hub routes its model to.
   const hubs = instanceHubs(selected, sources);
