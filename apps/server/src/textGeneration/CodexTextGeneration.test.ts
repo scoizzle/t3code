@@ -894,6 +894,116 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
   }),
 );
 
+it.effect.each([100, 40] as const)(
+  "text generation preflight treats a Claude Code model through OpenCode as Claude's usage: %s",
+  (usedPercent) =>
+    Effect.gen(function* () {
+      const opencode = ProviderInstanceId.make("opencode");
+      const claude = ProviderInstanceId.make("claudeAgent");
+      const fallback = ProviderInstanceId.make("claude_work");
+      const selection: ModelSelection = {
+        instanceId: opencode,
+        model: "claude-agent/sonnet",
+      };
+      const threadDefault: ModelSelection = {
+        instanceId: fallback,
+        model: DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")]!,
+      };
+      const calls: ModelSelection[] = [];
+      const instances: ProviderInstance[] = (
+        [
+          [opencode, "opencode", undefined],
+          [claude, "claudeAgent", usedPercent],
+          [fallback, "claudeAgent", undefined],
+        ] as const
+      ).map(([instanceId, driverName, claudeUsedPercent]) => {
+        const driver = ProviderDriverKind.make(driverName);
+        const snapshot: ServerProvider = {
+          instanceId,
+          driver,
+          enabled: true,
+          installed: true,
+          status: "ready",
+          auth: { status: "authenticated" },
+          version: null,
+          checkedAt: "1970-01-01T00:00:00Z",
+          models: [],
+          slashCommands: [],
+          skills: [],
+          ...(claudeUsedPercent === undefined
+            ? {}
+            : {
+                usageLimits: {
+                  checkedAt: "1970-01-01T00:00:00Z",
+                  windows: [
+                    {
+                      id: "session",
+                      kind: "session" as const,
+                      label: "Session",
+                      usedPercent: claudeUsedPercent,
+                    },
+                  ],
+                },
+              }),
+        };
+        return {
+          instanceId,
+          driverKind: driver,
+          continuationIdentity: { driverKind: driver, continuationKey: instanceId },
+          displayName: undefined,
+          enabled: true,
+          snapshot: { getSnapshot: Effect.succeed(snapshot) } as ProviderInstance["snapshot"],
+          orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+          textGeneration: TextGeneration.TextGeneration.of({
+            generateCommitMessage: () => Effect.die("unused"),
+            generatePrContent: () => Effect.die("unused"),
+            generateBranchName: () => Effect.die("unused"),
+            generateReviewGuide: () => Effect.die("unused"),
+            generateTranscriptionPostProcessing: () => Effect.die("unused"),
+            generateThreadTitle: (input) =>
+              Effect.sync(() => {
+                calls.push(input.modelSelection);
+                return { title: "Generated title" };
+              }),
+          }),
+        };
+      });
+      const service = yield* TextGeneration.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+              listInstances: Effect.succeed(instances),
+              getInstance: (id) =>
+                Effect.succeed(instances.find((instance) => instance.instanceId === id)),
+            }),
+            ServerSettings.layerTest({
+              providerInstances: {
+                [fallback]: {
+                  driver: ProviderDriverKind.make("claudeAgent"),
+                  config: {},
+                },
+              },
+              defaultModelSelection: threadDefault,
+            }),
+            Layer.mock(TextGenerators.TextGenerators)({ runner: () => Effect.undefined }),
+            Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
+              resolveLink: () => Effect.die("unused"),
+            }),
+            ProviderInstallationGate.layer,
+          ),
+        ),
+      );
+      yield* service.generateThreadTitle({
+        cwd: "/tmp",
+        message: "hello",
+        linkedContext: "",
+        modelSelection: selection,
+        projectId: null,
+      });
+      expect(calls).toEqual([usedPercent === 100 ? threadDefault : selection]);
+    }),
+);
+
 it.effect(
   "a review guide aimed at a text generator falls back to an agent that can read the checkout",
   () =>
