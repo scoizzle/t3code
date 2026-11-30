@@ -102,6 +102,7 @@ import {
   PROVIDER_PRESENTATION,
   providersWithUsage,
   rankProvidersByMetric,
+  usageIconProvider,
 } from "./usageProviders";
 import {
   readUsagePagePreferences,
@@ -984,7 +985,10 @@ function UsageOverview({
                             !hasBar && "py-1",
                           )}
                         >
-                          <ProviderMark provider={model.provider} className="size-3.5" />
+                          <ProviderMark
+                            provider={usageIconProvider(model.provider, model.model)}
+                            className="size-3.5"
+                          />
                           {model.model}
                         </button>
                         {hasBar ? (

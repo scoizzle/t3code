@@ -691,6 +691,8 @@ describe("readOpenCodeUsage", () => {
         ]);
       yield* insert("msg-subscription", "anthropic");
       yield* insert("msg-gateway", "opencode");
+      // Claude Code writes its own transcript for these turns, so Claude Code counts them.
+      yield* insert("msg-claude-agent", "claude-agent");
 
       const result = yield* readOpenCodeUsage(dir, 0);
       assert.isFalse(result.error);

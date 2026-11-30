@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { rankProvidersByMetric } from "./usageProviders";
+import { rankProvidersByMetric, usageIconProvider } from "./usageProviders";
 
 describe("rankProvidersByMetric", () => {
   it("ranks by the selected metric, highest first", () => {
@@ -24,5 +24,22 @@ describe("rankProvidersByMetric", () => {
 
     expect(rankProvidersByMetric(providers, totals, "tokens")).toEqual(["grok", "claude", "codex"]);
     expect(providers).toEqual(["claude", "codex", "grok"]);
+  });
+});
+
+describe("usageIconProvider", () => {
+  it("shows an OpenCode model's upstream provider mark", () => {
+    expect(usageIconProvider("opencode", "anthropic/claude-sonnet-4-5")).toBe("claude");
+    expect(usageIconProvider("opencode", "claude-agent/claude-sonnet-4-5")).toBe("claude");
+    expect(usageIconProvider("opencode", "xai/grok-5")).toBe("grok");
+    expect(usageIconProvider("opencode", "openai/gpt-5.5")).toBe("codex");
+  });
+
+  it("keeps OpenCode's own gateways and other providers unchanged", () => {
+    expect(usageIconProvider("opencode", "opencode/big-pickle")).toBe("opencode");
+    expect(usageIconProvider("opencode", "opencode-go/glm-5.3")).toBe("opencode");
+    expect(usageIconProvider("opencode", "bare-model-without-a-prefix")).toBe("opencode");
+    expect(usageIconProvider("claude", "anthropic/claude-sonnet-4-5")).toBe("claude");
+    expect(usageIconProvider("codex", "openai/gpt-5.5")).toBe("codex");
   });
 });

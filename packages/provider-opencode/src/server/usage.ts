@@ -55,6 +55,9 @@ function parseOpenCodeMessage(
   const modelReference = object(message.model);
   const model = text(modelReference.id) || text(modelReference.modelID) || text(message.modelID);
   const providerId = text(modelReference.providerID) || text(message.providerID);
+  // This provider runs the real Claude Code, which writes its own transcript for the same turn,
+  // and the Claude usage reader already counts that transcript.
+  if (providerId === "claude-agent") return null;
   const timestampMs = object(message.time).created ?? fallback.timestampMs;
   if (!model || typeof timestampMs !== "number" || !Number.isFinite(timestampMs)) return null;
   const reasoningTokens = tokens(usage.reasoning);
